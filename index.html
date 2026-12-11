@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>항해선박 대시보드</title>
+<style>
+:root{--bg:#0a1822;--panel:#10252f;--line:#1f3d4b;--txt:#e4eff2;--mut:#86a3ad;--amber:#f2b84b;--teal:#46c2ae;--red:#ef5b5b;--sea:#0d2a38}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;font-size:14px}
+header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:700}
+header .ship{color:var(--mut)}
+header .sp{flex:1}
+#clock{font-variant-numeric:tabular-nums;color:var(--amber);font-size:16px}
+#badge{padding:4px 12px;border-radius:999px;background:var(--line);font-weight:600}
+#badge.bad{background:var(--red);color:#fff}
+main{display:grid;grid-template-columns:270px minmax(0,1fr) 290px;gap:12px;padding:12px}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+.card h2{font-size:14px;font-weight:600;color:var(--mut);margin:0 0 8px}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.big div{background:var(--bg);border-radius:6px;padding:8px}
+.big small{color:var(--mut)}
+.big b{display:block;font-size:30px;line-height:1.15;color:var(--amber);font-variant-numeric:tabular-nums}
+.big em{font-style:normal;font-size:12px;color:var(--mut);margin-left:3px}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.kv span{color:var(--mut)}
+.kv b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.meter{height:8px;background:var(--bg);border-radius:4px;margin:6px 0 2px;overflow:hidden}
+.meter i{display:block;height:100%;width:50%;background:var(--teal);transition:width .5s,background .5s}
+canvas{display:block;width:100%}
+#map{height:380px;border-radius:6px;background:var(--sea)}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.charts canvas{height:120px}
+.charts small{color:var(--mut)}
+.al{border-left:4px solid var(--red);background:var(--bg);padding:8px 10px;margin-bottom:8px}
+.al.acked{border-color:var(--amber)}
+.al.off{border-color:var(--line);opacity:.55}
+.al.new{animation:blink 1s steps(2) infinite}
+.al .t{color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+.al .m{margin:2px 0 6px}
+.al button{background:transparent;color:var(--txt);border:1px solid var(--mut);border-radius:4px;padding:3px 12px;cursor:pointer;font:inherit}
+.al button:hover{border-color:var(--amber);color:var(--amber)}
+.al button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.empty{color:var(--mut)}
+@keyframes blink{50%{background:#3a1c22}}
+@media (prefers-reduced-motion:reduce){.al.new{animation:none}}
+@media (max-width:1000px){main{grid-template-columns:1fr}.charts{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>항해선박 대시보드</h1>
+  <span class="ship" id="shipname">가상선 HANGHAE-01 · 부산 → 하카타</span>
+  <span class="sp"></span>
+  <span id="clock">--:--:--</span>
+  <span id="badge">정상</span>
+</header>
+
+<main>
+  <!-- 왼쪽: 기능01 항해 정보 / 기능03 기상·해상 / 기능04 기관·연료 -->
+  <section class="col">
+    <article class="card">
+      <h2>항해 정보</h2>
+      <div class="big">
+        <div><small>속력 SOG</small><b><span id="sog">0.0</span><em>kn</em></b></div>
+        <div><small>침로 COG</small><b><span id="cog">0</span><em>°</em></b></div>
+      </div>
+      <div class="kv"><span>위도</span><b id="lat"></b></div>
+      <div class="kv"><span>경도</span><b id="lon"></b></div>
+      <div class="kv"><span>선수 방위</span><b id="hdg"></b></div>
+      <div class="kv"><span>다음 경유점</span><b id="wpn"></b></div>
+      <div class="kv"><span>남은 거리</span><b id="rem"></b></div>
+      <div class="kv"><span>도착 예정 ETA</span><b id="eta"></b></div>
+    </article>
+    <article class="card">
+      <h2>기상·해상</h2>
+      <div class="kv"><span>풍향 / 풍속</span><b id="wind"></b></div>
+      <div class="kv"><span>파고</span><b id="wave"></b></div>
+      <div class="kv"><span>수심</span><b id="depth"></b></div>
+      <div class="kv"><span>수온</span><b id="wtemp"></b></div>
+      <div class="kv"><span>기압</span><b id="press"></b></div>
+    </article>
+    <article class="card">
+      <h2>기관·연료</h2>
+      <div class="kv"><span>엔진 회전수</span><b id="rpm"></b></div>
+      <div class="kv"><span>연료 소모량</span><b id="flow"></b></div>
+      <div class="kv"><span>냉각수 온도</span><b id="coolant"></b></div>
+      <div class="kv"><span>연료 잔량</span><b id="fuel"></b></div>
+      <div class="meter"><i id="fuelbar"></i></div>
+    </article>
+  </section>
+
+  <!-- 가운데: 기능02 지도·항적 / 기능06 추이 그래프 -->
+  <section class="col">
+    <article class="card">
+      <h2>지도·항적</h2>
+      <canvas id="map" aria-label="선박 위치와 항적을 보여 주는 지도"></canvas>
+    </article>
+    <article class="card">
+      <h2>추이 그래프 (최근 60초)</h2>
+      <div class="charts">
+        <div><small>속력 (kn)</small><canvas id="g1"></canvas></div>
+        <div><small>연료 소모량 (L/h)</small><canvas id="g2"></canvas></div>
+      </div>
+    </article>
+  </section>
+
+  <!-- 오른쪽: 기능05 경보 -->
+  <section class="col">
+    <article class="card">
+      <h2>경보</h2>
+      <div id="alarms"><p class="empty">현재 경보가 없습니다.</p></div>
+    </article>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ===== 1단계: 기본 설정 (가상 데이터) ===== */
+const TS = 60;                 // 실제 1초 = 가상 시간 60초 (시연이 빨리 진행되도록)
+const FUEL_CAP = 40000;        // 연료 탱크 용량 (L)
+const START_FUEL = 11000;      // 시작 연료 (L) - 연료 부족 경보를 곧 볼 수 있도록 적게 시작
+const HIST = 60;               // 그래프에 보여 줄 점의 개수
+
+const route0 = [
+  { n: "부산",   lat: 35.10, lon: 129.05 },
+  { n: "경유점 1", lat: 34.50, lon: 129.55 },
+  { n: "경유점 2", lat: 34.05, lon: 130.05 },
+  { n: "하카타",  lat: 33.60, lon: 130.40 }
+];
+
+/* ===== 2단계: 상태 값 ===== */
+let route = route0.slice();
+let leg = 1;                               // 지금 향하는 경유점 번호
+let pos = { lat: route[0].lat, lon: route[0].lon };
+let cog = 0, t = 0, fuel = START_FUEL;
+let track = [];
+let d = {};                                // 이번 순간의 모든 측정값
+const hSog = [], hFlow = [];
+const alarms = [];
+const simStart = new Date(); simStart.setHours(8, 0, 0, 0);
+
+const $ = id => document.getElementById(id);
+const rnd = a => (Math.random() * 2 - 1) * a;
+const pad = n => String(n).padStart(2, "0");
+const hhmm = dt => pad(dt.getHours()) + ":" + pad(dt.getMinutes());
+const RAD = Math.PI / 180;
+
+/* 두 지점 사이의 동서(dx)·남북(dy) 거리를 해리(NM)로 계산 */
+function vec(a, b) {
+  return [(b.lon - a.lon) * 60 * Math.cos(a.lat * RAD), (b.lat - a.lat) * 60];
+}
+function remain() {
+  let [dx, dy] = vec(pos, route[leg]);
+  let sum = Math.hypot(dx, dy);
+  for (let i = leg; i < route.length - 1; i++) {
+    const [x, y] = vec(route[i], route[i + 1]);
+    sum += Math.hypot(x, y);
+  }
+  return sum;
+}
+function fmtDM(v, plus, minus) {
+  const h = v >= 0 ? plus : minus, a = Math.abs(v);
+  const deg = Math.floor(a), min = (a - deg) * 60;
+  return deg + "°" + min.toFixed(2).padStart(5, "0") + "′" + h;
+}
+const DIR = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
+const dirName = deg => DIR[Math.round(deg / 45) % 8];
+
+/* ===== 3단계: 1초마다 값이 조금씩 바뀌는 가상 센서 ===== */
+function tick() {
+  t++;
+  const sog = 13 + 1.2 * Math.sin(t / 17) + rnd(0.3);
+
+  // 선박 이동: 다음 경유점을 향해 간다
+  const [dx, dy] = vec(pos, route[leg]);
+  const dist = Math.hypot(dx, dy);
+  if (dist > 0.01) cog = (Math.atan2(dx, dy) / RAD + 360) % 360;
+  const step = sog / 3600 * TS;            // 이번 1초 동안 간 거리(NM)
+  if (dist <= step + 0.05) {
+    pos = { lat: route[leg].lat, lon: route[leg].lon };
+    if (leg < route.length - 1) leg++;
+    else arrive();
+  } else {
+    pos.lat += dy / dist * step / 60;
+    pos.lon += dx / dist * step / (60 * Math.cos(pos.lat * RAD));
+  }
+  track.push({ lat: pos.lat, lon: pos.lon });
+
+  // 기상·해상
+  const wind = 15 + 8.5 * Math.sin(t / 11) + rnd(0.6);
+  // 기관·연료
+  const flow = 1150 + (sog - 13) * 60 + rnd(15);
+  fuel = Math.max(0, fuel - flow / 3600 * TS);
+
+  d = {
+    sog, cog, hdg: (cog + 2 * Math.sin(t / 9) + 360) % 360,
+    wind, windDir: (270 + 25 * Math.sin(t / 30) + 360) % 360,
+    wave: 0.5 + wind * 0.09 + rnd(0.05),
+    depth: 36 + 19 * Math.sin(t / 8) + rnd(0.4),
+    wtemp: 19.2 + 0.2 * Math.sin(t / 60),
+    press: 1012 + 2 * Math.sin(t / 50),
+    rpm: 96 + (sog - 13) * 3 + rnd(1.5),
+    flow,
+    coolant: 82 + 7 * Math.sin(t / 6) + rnd(0.4),
+    fuelPct: fuel / FUEL_CAP * 100,
+    remain: remain()
+  };
+
+  hSog.push(sog); if (hSog.length > HIST) hSog.shift();
+  hFlow.push(flow); if (hFlow.length > HIST) hFlow.shift();
+
+  checkAlarms();
+  render();
+}
+
+/* 목적지에 도착하면 항로를 뒤집어 되돌아간다 */
+function arrive() {
+  route.reverse();
+  leg = 1;
+  track = [];
+  fuel = START_FUEL;                       // 시연을 반복할 수 있도록 연료를 다시 채움
+  $("shipname").textContent = "가상선 HANGHAE-01 · " + route[0].n + " → " + route[route.length - 1].n;
+}
+
+/* ===== 4단계: 경보 (기준값을 넘으면 표시, 운항자가 확인 버튼) ===== */
+const defs = [
+  { id: "depth",   on: v => v.depth < 20,    msg: v => "수심 " + v.depth.toFixed(1) + " m · 얕은 수심" },
+  { id: "coolant", on: v => v.coolant > 88,  msg: v => "냉각수 " + v.coolant.toFixed(1) + " ℃ · 과열" },
+  { id: "fuel",    on: v => v.fuelPct < 25,  msg: v => "연료 잔량 " + v.fuelPct.toFixed(1) + " % · 연료 부족" },
+  { id: "wind",    on: v => v.wind > 22,     msg: v => "풍속 " + v.wind.toFixed(1) + " kn · 강풍" }
+];
+
+function checkAlarms() {
+  const now = hhmm(new Date(simStart.getTime() + t * TS * 1000));
+  for (const df of defs) {
+    const cur = alarms.find(a => a.id === df.id && a.active);
+    if (df.on(d)) {
+      if (cur) cur.msg = df.msg(d);
+      else alarms.unshift({ id: df.id, time: now, msg: df.msg(d), active: true, acked: false });
+    } else if (cur) {
+      cur.active = false;                  // 값이 정상으로 돌아오면 '해제'로 바뀜
+    }
+  }
+  while (alarms.length > 8) alarms.pop();
+}
+
+$("alarms").addEventListener("click", e => {
+  const id = e.target.dataset.ack;
+  if (!id) return;
+  const a = alarms.find(x => x.id === id && x.active);
+  if (a) { a.acked = true; render(); }
+});
+
+function renderAlarms() {
+  const box = $("alarms");
+  if (!alarms.length) { box.innerHTML = '<p class="empty">현재 경보가 없습니다.</p>'; }
+  else {
+    box.innerHTML = alarms.map(a => {
+      const cls = !a.active ? "off" : a.acked ? "acked" : "new";
+      const state = !a.active ? "해제됨" : a.acked ? "확인함" : "발생";
+      const btn = a.active && !a.acked ? '<button data-ack="' + a.id + '">확인</button>' : "";
+      return '<div class="al ' + cls + '"><div class="t">' + a.time + " · " + state + '</div><div class="m">' + a.msg + "</div>" + btn + "</div>";
+    }).join("");
+  }
+  const open = alarms.filter(a => a.active && !a.acked).length;
+  const b = $("badge");
+  b.textContent = open ? "경보 " + open + "건" : "정상";
+  b.className = open ? "bad" : "";
+}
+
+/* ===== 5단계: 화면 그리기 ===== */
+function render() {
+  const sim = new Date(simStart.getTime() + t * TS * 1000);
+  $("clock").textContent = pad(sim.getHours()) + ":" + pad(sim.getMinutes()) + ":" + pad(sim.getSeconds());
+  $("sog").textContent = d.sog.toFixed(1);
+  $("cog").textContent = Math.round(d.cog);
+  $("lat").textContent = fmtDM(pos.lat, "N", "S");
+  $("lon").textContent = fmtDM(pos.lon, "E", "W");
+  $("hdg").textContent = Math.round(d.hdg) + "° " + dirName(d.hdg);
+  $("wpn").textContent = route[leg].n;
+  $("rem").textContent = d.remain.toFixed(1) + " NM";
+  const eta = new Date(sim.getTime() + d.remain / d.sog * 3600000);
+  $("eta").textContent = hhmm(eta);
+  $("wind").textContent = dirName(d.windDir) + " / " + d.wind.toFixed(1) + " kn";
+  $("wave").textContent = d.wave.toFixed(1) + " m";
+  $("depth").textContent = d.depth.toFixed(1) + " m";
+  $("wtemp").textContent = d.wtemp.toFixed(1) + " ℃";
+  $("press").textContent = d.press.toFixed(0) + " hPa";
+  $("rpm").textContent = d.rpm.toFixed(1) + " rpm";
+  $("flow").textContent = Math.round(d.flow) + " L/h";
+  $("coolant").textContent = d.coolant.toFixed(1) + " ℃";
+  $("fuel").textContent = d.fuelPct.toFixed(1) + " % (" + Math.round(fuel).toLocaleString() + " L)";
+  const bar = $("fuelbar");
+  bar.style.width = d.fuelPct + "%";
+  bar.style.background = d.fuelPct < 25 ? "var(--red)" : "var(--teal)";
+  renderAlarms();
+  drawMap();
+  drawChart($("g1"), hSog, 10, 16, "var(--amber)", 1);
+  drawChart($("g2"), hFlow, 1000, 1300, "var(--teal)", 0);
+}
+
+/* 캔버스를 화면 배율(선명도)에 맞춤 */
+function fit(c) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function drawMap() {
+  const [g, W, H] = fit($("map"));
+  const lat0 = 33.3, lat1 = 35.4, lon0 = 128.7, lon1 = 130.8;
+  const k = Math.cos(34.4 * RAD);
+  const s = Math.min(W / ((lon1 - lon0) * k), H / (lat1 - lat0));
+  const ox = (W - (lon1 - lon0) * k * s) / 2, oy = (H - (lat1 - lat0) * s) / 2;
+  const X = lon => ox + (lon - lon0) * k * s;
+  const Y = lat => oy + (lat1 - lat) * s;
+  const mut = css("--mut"), line = css("--line");
+
+  // 위도·경도 격자
+  g.font = "11px sans-serif"; g.lineWidth = 1;
+  for (let la = 33.5; la <= 35.01; la += 0.5) {
+    g.strokeStyle = line; g.beginPath(); g.moveTo(0, Y(la)); g.lineTo(W, Y(la)); g.stroke();
+    g.fillStyle = mut; g.fillText(la.toFixed(1) + "°N", 6, Y(la) - 4);
+  }
+  for (let lo = 129; lo <= 130.51; lo += 0.5) {
+    g.strokeStyle = line; g.beginPath(); g.moveTo(X(lo), 0); g.lineTo(X(lo), H); g.stroke();
+    g.fillStyle = mut; g.fillText(lo.toFixed(1) + "°E", X(lo) + 4, H - 6);
+  }
+
+  // 계획 항로 (점선)
+  g.setLineDash([6, 5]); g.strokeStyle = mut; g.lineWidth = 1.5; g.beginPath();
+  route.forEach((p, i) => i ? g.lineTo(X(p.lon), Y(p.lat)) : g.moveTo(X(p.lon), Y(p.lat)));
+  g.stroke(); g.setLineDash([]);
+
+  // 항적 (실선)
+  if (track.length > 1) {
+    g.strokeStyle = css("--teal"); g.lineWidth = 2.5; g.beginPath();
+    track.forEach((p, i) => i ? g.lineTo(X(p.lon), Y(p.lat)) : g.moveTo(X(p.lon), Y(p.lat)));
+    g.stroke();
+  }
+
+  // 항구·경유점
+  route.forEach((p, i) => {
+    const port = i === 0 || i === route.length - 1;
+    g.fillStyle = port ? css("--txt") : mut;
+    g.beginPath(); g.arc(X(p.lon), Y(p.lat), port ? 5 : 3.5, 0, 7); g.fill();
+    g.font = (port ? "600 " : "") + "12px sans-serif";
+    g.fillText(p.n, X(p.lon) + 9, Y(p.lat) + 4);
+  });
+  const nx = route[leg];
+  g.strokeStyle = css("--amber"); g.lineWidth = 2;
+  g.beginPath(); g.arc(X(nx.lon), Y(nx.lat), 10, 0, 7); g.stroke();
+
+  // 선박 (선수 방향으로 회전한 삼각형)
+  g.save(); g.translate(X(pos.lon), Y(pos.lat)); g.rotate(d.hdg * RAD);
+  g.fillStyle = css("--amber"); g.beginPath();
+  g.moveTo(0, -11); g.lineTo(7, 9); g.lineTo(0, 5); g.lineTo(-7, 9); g.closePath(); g.fill();
+  g.restore();
+
+  g.fillStyle = mut; g.font = "11px sans-serif";
+  g.fillText("점선 계획 항로 · 실선 지나온 항적 · 실제 1초 = 가상 1분", W - 290, 16);
+  g.fillText("북 ↑", W - 36, H - 6);
+}
+
+function drawChart(c, arr, lo, hi, color, dec) {
+  const [g, W, H] = fit(c);
+  const col = css(color.slice(4, -1)), line = css("--line"), mut = css("--mut");
+  g.font = "11px sans-serif"; g.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    const y = 6 + (H - 22) * i / 2;
+    g.strokeStyle = line; g.beginPath(); g.moveTo(34, y); g.lineTo(W, y); g.stroke();
+    g.fillStyle = mut; g.fillText((hi - (hi - lo) * i / 2).toFixed(dec ? 1 : 0), 0, y + 4);
+  }
+  if (arr.length < 2) return;
+  g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+  arr.forEach((v, i) => {
+    const x = 34 + (W - 34) * i / (HIST - 1);
+    const y = 6 + (H - 22) * (1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo));
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  });
+  g.stroke();
+}
+
+window.addEventListener("resize", () => { if (d.sog) render(); });
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
